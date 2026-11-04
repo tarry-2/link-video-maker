@@ -19,6 +19,7 @@ export type StoredKeys = {
   FAL_KEY?: string; // Seedance(영화) 생성용
   FAL_ADMIN_KEY?: string; // Seedance 잔액 조회용(admin 권한, 선택)
   YOUTUBE_API_KEY?: string; // 유튜브 검색·메타 조회용(계정 토큰과 무관 — 토큰 만료돼도 검색이 안 죽게)
+  TYPECAST_API_KEY?: string; // 타입캐스트 TTS(한국어 자연스러움, 쇼츠 인기 보이스) — tc_ 보이스 생성용
 };
 
 const KEY_NAMES = [
@@ -30,6 +31,7 @@ const KEY_NAMES = [
   'FAL_KEY',
   'FAL_ADMIN_KEY',
   'YOUTUBE_API_KEY',
+  'TYPECAST_API_KEY',
 ];
 
 function readEnvFile(file: string, env: Record<string, string>): void {
@@ -85,6 +87,7 @@ export function pipelineKeys() {
     runpod: env.RUNPOD_API_KEY || '',
     fal: env.FAL_KEY || '',
     falAdmin: env.FAL_ADMIN_KEY || '',
+    typecast: env.TYPECAST_API_KEY || '',
   };
 }
 

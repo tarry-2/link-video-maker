@@ -7,7 +7,7 @@ import {fetchSource} from './pipeline';
 import {generateStoryboard} from './script';
 import {generateManualDraft} from './manual';
 import {generateImageFlux, generateImageNano, generateImageSmart} from './image';
-import {ttsEleven, alignToWords, VOICES, pickVoice, DEFAULT_VOICE} from './tts';
+import {ttsJoined, alignToWords, VOICES, pickVoice} from './tts';
 import {generateBgm} from './music';
 import {getPreset} from './presets';
 import {getStyle} from './styles';
@@ -60,10 +60,14 @@ export const studioProviders: StudioDependencies = {
   },
   async voice(p, s, file) {
     const k = pipelineKeys();
-    if (!k.elevenlabs) throw new Error('키 설정에서 ElevenLabs 키를 저장하세요.');
     const voice = pickVoice(p.input.voice, getPreset(p.input.presetId)?.voice, p.input.imageStyle);
+    if (VOICES[voice]?.engine === 'typecast') {
+      if (!k.typecast) throw new Error('키 설정에서 타입캐스트 키를 저장하세요.');
+    } else if (!k.elevenlabs) {
+      throw new Error('키 설정에서 ElevenLabs 키를 저장하세요.');
+    }
     const text = resolveProduct(s.narration, p.input.product);
-    const align = await ttsEleven(k.elevenlabs, text, file, (VOICES[voice] || VOICES[DEFAULT_VOICE]).id);
+    const {align} = await ttsJoined(k, [text], file, voice);
     if (!align?.length) throw new Error('음성 타이밍을 받지 못했습니다. 해당 장면을 다시 시도하세요.');
     return {words: alignToWords(align, 30), frames: Math.max(30, Math.ceil(align[align.length - 1].end * 30) + 6)};
   },

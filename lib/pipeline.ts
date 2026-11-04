@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {generateStoryboard, type Storyboard} from './script';
 import {generateImageFlux, generateImageNano, generateImageSmart} from './image';
-import {ttsElevenJoined, alignToWords, VOICES, pickVoice, DEFAULT_VOICE} from './tts';
+import {ttsJoined, alignToWords, VOICES, pickVoice, DEFAULT_VOICE} from './tts';
 import {generateBgm} from './music';
 import {getPreset} from './presets';
 import {renderVideo, renderThumbnail, buildRenderPublic} from './render';
@@ -50,6 +50,7 @@ export type PipelineKeys = {
   runpod?: string; // RunPod 키(영화 — 풍경 컷, 선택)
   fal?: string; // fal.ai 키(Seedance 고급 영상 — 인물 컷, 선택)
   falAdmin?: string; // fal.ai admin 키(잔액 조회, 선택)
+  typecast?: string; // 타입캐스트 TTS 키(tc_ 보이스 — 한국어 쇼츠 인기 보이스). STT는 openai(Whisper) 사용.
 };
 
 export type PipelineOpts = {
@@ -139,19 +140,18 @@ export async function makeVideo(
 
   // 목소리: 사용자 지정 > (애니 스타일이면 애니 목소리) > 프리셋 추천 > adam
   const voiceKey = pickVoice(opts.voice, preset?.voice, opts.imageStyle);
-  const voiceId = VOICES[voiceKey]?.id || VOICES[DEFAULT_VOICE].id;
   const scenes: SceneData[] = [];
 
   // ★나레이션 토글 — ON이면 통짜 음성 생성(억양 자연스럽게 이어짐, 장면별 구간 sceneRanges로 나눠 씀).
   //   OFF면 음성·단어자막 없이 영상만 만든다(장면 길이는 글자 수로 산정).
   const wantNarration = opts.narration !== false;
   let voiceRel: string | undefined;
-  let align: Awaited<ReturnType<typeof ttsElevenJoined>>['align'] = null;
+  let align: Awaited<ReturnType<typeof ttsJoined>>['align'] = null;
   let sceneRanges: [number, number][] = [];
   if (wantNarration) {
     log('[음성] 전체 나레이션 한 번에 생성(자연스러운 억양)…');
     voiceRel = `${pubRel}/voice.mp3`;
-    const r = await ttsElevenJoined(keys.elevenlabs, sb.scenes.map((s) => s.narration), abs(voiceRel), voiceId);
+    const r = await ttsJoined(keys, sb.scenes.map((s) => s.narration), abs(voiceRel), voiceKey);
     align = r.align;
     sceneRanges = r.sceneRanges;
   } else {

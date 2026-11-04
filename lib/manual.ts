@@ -7,7 +7,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {geminiGenerate, type GeminiImage} from './gemini';
 import {openaiJson} from './openai';
-import {ttsElevenJoined, alignToWords, VOICES, DEFAULT_VOICE} from './tts';
+import {ttsJoined, alignToWords, DEFAULT_VOICE} from './tts';
 import {generateBgm} from './music';
 import {getPreset} from './presets';
 import {normalizeEnding, stripEmoji, dedupAccent, intensifyHooks} from './script';
@@ -172,17 +172,16 @@ export async function makeVideoManual(keys: PipelineKeys, opts: ManualOpts): Pro
   if (process.env.DRY_SCRIPT) return {out: '', title: plan.title, imageDir: abs(pubRel)};
 
   const voiceKey = opts.voice || preset?.voice || DEFAULT_VOICE;
-  const voiceId = VOICES[voiceKey]?.id || VOICES[DEFAULT_VOICE].id;
   const scenes: SceneData[] = [];
 
   // ★음성 통짜 생성(자연스러운 억양)
   log('[음성] 전체 나레이션 한 번에 생성…');
   const voiceRel = `${pubRel}/voice.mp3`;
-  const {align, sceneRanges} = await ttsElevenJoined(
-    keys.elevenlabs,
+  const {align, sceneRanges} = await ttsJoined(
+    keys,
     plan.scenes.map((s) => s.narration),
     abs(voiceRel),
-    voiceId,
+    voiceKey,
   );
   const audioSec = align?.length ? align[align.length - 1].end : 0;
   log(`[음성] 통짜 오디오 ${audioSec.toFixed(1)}초 · 실측 ${totalChars}자 → 초당 ${(totalChars / (audioSec || 1)).toFixed(1)}자(${voiceKey})`);

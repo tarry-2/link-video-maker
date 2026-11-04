@@ -1,6 +1,8 @@
 // 음성 — ElevenLabs eleven_v4(최신·최고 자연스러움) with-timestamps. 글자별 타이밍 → 단어별 자막 타이밍(Remotion words).
 import {writeFile} from 'node:fs/promises';
 import {getStyle} from './styles';
+import {ttsTypecast} from './typecast';
+import {sttWordsWhisper, wordsToCharAlign} from './align';
 
 // 목소리 목록 — 실제 ElevenLabs 한국어 보이스를 용도별로 큐레이션.
 // use: 어떤 콘텐츠에 어울리는지(issue=이슈/경고/미스터리 진중, info=정보/건강 신뢰,
@@ -14,6 +16,8 @@ export type VoiceInfo = {
   use: ('issue' | 'info' | 'sell' | 'heal' | 'anime')[];
   anime?: boolean; // 애니/동화/키즈 전용 목소리(밝고 명랑, 성인 나레이션과 분리 표시)
   cat: string; // ★콘텐츠 카테고리(목소리 선택을 용도별로 묶어 보여줌 — 스릴러·시사·힐링 등, 테리 지시)
+  engine?: 'eleven' | 'typecast'; // TTS 엔진. 없으면 eleven(id=ElevenLabs). typecast=id가 tc_...(타임스탬프 없어 STT로 싱크)
+  emotion?: string; // 타입캐스트 감정 프리셋(normal/happy/toneup/whisper 등). 없으면 normal.
 };
 export const VOICES: Record<string, VoiceInfo> = {
   // ── 남성 진중(이슈·경고·미스터리) — 무게감·긴장감 ──
@@ -46,6 +50,25 @@ export const VOICES: Record<string, VoiceInfo> = {
   kidPiku: {label: 'Piku · 발랄한 여자아이', id: 'EeQEodFZVtBkjtgK3HBc', note: '표현력 풍부한 여자아이', tip: '🧒 어린이 캐릭터·신나는 동화에. 생동감 있게', gender: '여', use: ['anime', 'sell'], anime: true, cat: '🧒 어린이'},
   kidJohnny: {label: 'Johnny · 차분한 남자아이', id: '8JVbfL6oEdmuxKn5DK2C', note: '차분하고 진지한 남자아이', tip: '🧒 어린이 주인공·잔잔한 동화에. 또렷하게', gender: '남', use: ['anime', 'info'], anime: true, cat: '🧒 어린이'},
   kidLeo: {label: 'Leo · 귀여운 꼬마', id: '1tDEBGOo8EqEPApM49eJ', note: '밝고 에너지 넘치는 꼬마', tip: '🧒 어린이 모험·코믹 동화에. 신나고 귀엽게', gender: '남', use: ['anime', 'sell'], anime: true, cat: '🧒 어린이'},
+
+  // ══════════════════════════════════════════════════════════════════
+  // ★ 타입캐스트(Typecast ssfm-v31) — 한국어 자연스러움 최강급, 요즘 유튜브 쇼츠 인기 보이스.
+  //   engine='typecast', id=tc_… (타임스탬프 미제공 → 생성 음성을 STT로 되돌려 자막 싱크, align.ts).
+  //   emotion=기본 감정 프리셋(normal/happy/sad/angry/whisper/toneup/tonedown).
+  // ══════════════════════════════════════════════════════════════════
+  tcPiljae: {label: '필재 · 능청 이야기꾼 🔥', id: 'tc_68257f68bc6e3c161ab5078d', note: '능청스럽게 썰 푸는 남성(쇼츠 최고 인기)', tip: '🔥 이슈·썰·사이다에. 능청스럽게 몰입시킬 때 1순위', gender: '남', use: ['issue', 'info', 'sell'], cat: '🔥 능청·썰 (인기)', engine: 'typecast', emotion: 'normal'},
+  tcHanjun: {label: '한준 · 다큐 내레이션', id: 'tc_618b1849ef7827cfea34ea1e', note: '묵직한 다큐 남성', tip: '🎬 다큐·미스터리·사건에. 몰입감 있게', gender: '남', use: ['issue', 'info'], cat: '🎬 다큐·이슈', engine: 'typecast', emotion: 'normal'},
+  tcMinjun: {label: '민준 · 진중 다큐', id: 'tc_643fa086abd682c4af98e853', note: '진중한 다큐 남성', tip: '🎬 사건·시사·경고성에. 진지하게', gender: '남', use: ['issue', 'info'], cat: '🎬 다큐·이슈', engine: 'typecast', emotion: 'normal'},
+  tcJinwoo: {label: '진우 · 오디오북', id: 'tc_632293f759d649937b97f323', note: '차분한 설명형 남성', tip: '📖 정보·오디오북·설명에. 안정감 있게', gender: '남', use: ['info'], cat: '📖 정보·설명', engine: 'typecast', emotion: 'normal'},
+  tcJihun: {label: '지훈 · 또렷 진중', id: 'tc_61f0859907085fc68561c9a1', note: '또렷하고 사람같은 남성(쇼츠 인기)', tip: '✅ 어떤 정보든 무난. AI 티 안 나게', gender: '남', use: ['info', 'issue'], cat: '✅ 자연·무난', engine: 'typecast', emotion: 'normal'},
+  tcSejin: {label: '세진 · 리뷰·대화', id: 'tc_61de29497924994f5abd68db', note: '자연스러운 20~30대 남성', tip: '💻 리뷰·브이로그·설명에. 친근하게', gender: '남', use: ['info', 'sell'], cat: '💻 리뷰·설명', engine: 'typecast', emotion: 'normal'},
+  tcChangsu: {label: '박창수 · 능청 사투리', id: 'tc_6059dad0b83880769a50502f', note: '충청도 사투리 능청 남성', tip: '🛍️ 유머·리뷰·먹방에. 능청스럽고 웃기게', gender: '남', use: ['sell', 'info'], cat: '🛍️ 능청 리뷰(사투리)', engine: 'typecast', emotion: 'toneup'},
+  tcSeohyun: {label: '서현 · 아나운서 여', id: 'tc_69f2e455ea79fd197aa0476f', note: '또렷한 아나운서 여성', tip: '📰 뉴스·정보·시사에. 신뢰감 있게', gender: '여', use: ['info', 'issue'], cat: '📰 뉴스·아나운서', engine: 'typecast', emotion: 'normal'},
+  tcJiseon: {label: '지선 · 힐링 스토리 여', id: 'tc_6a4f2130d153a5cac8e19996', note: '차분한 스토리텔링 여성', tip: '🌿 힐링·오디오북·감성에. 편안하게', gender: '여', use: ['heal', 'info'], cat: '🌿 힐링·감성', engine: 'typecast', emotion: 'normal'},
+  tcJanet: {label: '재닛 · 밝은 판매 여', id: 'tc_67edd9343da73ae7896e347d', note: '밝고 친근한 여성', tip: '🛍️ 리뷰·판매·광고에. 발랄하게', gender: '여', use: ['sell', 'heal'], cat: '🛍️ 광고·판매', engine: 'typecast', emotion: 'toneup'},
+  tcNayun: {label: '나윤 · 친근 대화 여', id: 'tc_6aab6f4f07622ec83b7ec21a', note: '친근한 대화체 여성', tip: '💬 일상·브이로그·꿀팁에. 친구처럼', gender: '여', use: ['heal', 'sell'], cat: '💬 밝은·친근', engine: 'typecast', emotion: 'normal'},
+  tcJunwoo: {label: '준우 · 아기 (남)', id: 'tc_6a98d65b0402016f616a7ac3', note: '귀여운 아기 남자아이', tip: '🧒 아기·키즈·동화 캐릭터에. 깜찍하게', gender: '남', use: ['anime', 'heal'], anime: true, cat: '🧒 아기·어린이', engine: 'typecast', emotion: 'normal'},
+  tcWoony: {label: '우니 · 아기 (남)', id: 'tc_69c1f8e4f8842d80fbe7fa4f', note: '깜찍한 아기 남자아이', tip: '🧒 아기·키즈·코믹 캐릭터에. 발랄하게', gender: '남', use: ['anime', 'sell'], anime: true, cat: '🧒 아기·어린이', engine: 'typecast', emotion: 'toneup'},
 };
 
 // 애니 스타일 기본 목소리(사용자가 목소리 직접 안 고르면 이걸로 추천).
@@ -142,31 +165,29 @@ export async function ttsElevenJoined(
   const joined = speakables.join(' ');
   const align = await ttsEleven(key, joined, outPath, voiceId);
   if (!align) return {align: null, sceneRanges: narrations.map(() => [0, 0])};
+  return {align, sceneRanges: computeSceneRanges(align, speakables)};
+}
 
-  // 공백 제거한 연속 글자열에서 각 장면 텍스트가 차지하는 구간을 찾는다.
-  // ★장면 경계를 글자 개수가 아니라 '한글/숫자 글자 매칭'으로 잡는다.
-  //   (ElevenLabs가 89→"팔십구"로 풀어읽어 글자수가 안 맞는 문제 방지)
-  //   각 장면 텍스트의 핵심 글자를 align에서 순차 소비하며 끝 위치를 찾는다.
+// 통짜 오디오의 글자 타임스탬프(align) + 장면별 대사(speakables)로 각 장면의 [시작초,끝초] 구간 계산.
+// ★엔진 공용: ElevenLabs(글자 타임스탬프) / 타입캐스트(STT→CharAlign) 둘 다 이걸로 장면 경계를 잡는다.
+//   장면 경계를 글자 개수가 아니라 '한글 글자 순차 매칭'으로 잡아, 숫자 풀어읽기(89→"팔십구") 어긋남을 흡수한다.
+export function computeSceneRanges(align: CharAlign, speakables: string[]): [number, number][] {
   const audioEnd = align[align.length - 1].end;
   const sceneRanges: [number, number][] = [];
   let ci = 0; // align 커서
   for (let si = 0; si < speakables.length; si++) {
     const isLast = si === speakables.length - 1;
-    // 이 장면에서 소비할 '한글' 글자들(숫자·영문·기호는 매칭 불안정하니 한글만 기준)
     const targetHangul = speakables[si].replace(/[^가-힣]/g, '');
     const startT = align[Math.min(ci, align.length - 1)]?.start ?? 0;
     let matched = 0;
     let lastEnd = startT;
     if (isLast) {
-      // 마지막 장면은 무조건 오디오 끝까지
-      lastEnd = audioEnd;
+      lastEnd = audioEnd; // 마지막 장면은 무조건 오디오 끝까지
       ci = align.length;
     } else {
       const need = targetHangul.length;
       while (ci < align.length && matched < need) {
-        const ch = align[ci].ch;
-        if (/[가-힣]/.test(ch)) {
-          // 다음 기대 글자와 같으면 매칭(달라도 진행 — 숫자 풀어읽기 흡수)
+        if (/[가-힣]/.test(align[ci].ch)) {
           matched++;
           lastEnd = align[ci].end;
         }
@@ -180,7 +201,30 @@ export async function ttsElevenJoined(
     }
     sceneRanges.push([startT, lastEnd]);
   }
-  return {align, sceneRanges};
+  return sceneRanges;
+}
+
+// ★통합 TTS — voiceKey의 engine을 보고 ElevenLabs(글자 타임스탬프) 또는 타입캐스트(STT 싱크)로 생성.
+//   반환 포맷은 동일({align, sceneRanges})이라 pipeline·manual·server가 엔진을 신경 쓸 필요 없다.
+//   타입캐스트 크레딧 소진 시 ttsTypecast가 TypecastQuotaError를 던짐 → 상위에서 "한도부족" 로그.
+export async function ttsJoined(
+  keys: {elevenlabs?: string; typecast?: string; openai?: string},
+  narrations: string[],
+  outPath: string,
+  voiceKey: string,
+): Promise<{align: CharAlign | null; sceneRanges: [number, number][]}> {
+  const v = VOICES[voiceKey] || VOICES[DEFAULT_VOICE];
+  if (v.engine === 'typecast') {
+    const speakables = narrations.map((n) => speakable(n));
+    const joined = speakables.join(' ');
+    await ttsTypecast(keys.typecast || '', joined, outPath, v.id, {emotion: v.emotion});
+    // 타입캐스트는 타임스탬프가 없으므로 Whisper STT로 단어 타이밍 → CharAlign 변환(자막 싱크).
+    const {words} = await sttWordsWhisper(keys.openai || '', outPath);
+    const align = wordsToCharAlign(words);
+    if (!align.length) return {align: null, sceneRanges: narrations.map(() => [0, 0])};
+    return {align, sceneRanges: computeSceneRanges(align, speakables)};
+  }
+  return ttsElevenJoined(keys.elevenlabs || '', narrations, outPath, v.id);
 }
 
 // 글자별 타이밍 → 단어별 {t, s(프레임), e(프레임)}.

@@ -18,7 +18,7 @@ import {r2Enabled, videoKey, uploadFile, getStream, head as r2Head, deleteKey as
 import {geminiGenerate, GeminiImage} from './gemini';
 import {RULE, contentStrategy, sceneContext} from './prompt-rules'; // ★로직 센터 — 소재유형·화면우선·답/정보·오보금지 단일 출처
 import {generateImageFlux, generateImageSmart} from './image';
-import {ttsElevenJoined, alignToWords, pickVoice, VOICES, type Word} from './tts';
+import {ttsJoined, alignToWords, pickVoice, VOICES, type Word} from './tts';
 import type {SceneData} from '../src/Scene';
 import {pickHlTemplate, getHlTemplate} from '../src/highlight-templates';
 
@@ -431,12 +431,11 @@ export async function makeHighlights(
       if (handoff) log(`[하이라이트] ${i + 1}편 해설 ${Math.round(narrCoverage * 100)}%까지(${narrTargetSec}초) — 나머지는 원본 소리로 마무리`);
       const commentary = await writeCommentary(k.gemini, meta.title, c.transcript || '', c.hookTop || '', narrTargetSec, log, visionFrames, episodeNo - 1, handoff);
       commentaryText = commentary || '';
-      if (commentary && k.elevenlabs) {
+      if (commentary && (k.elevenlabs || k.typecast)) {
         log(`[하이라이트] ${i + 1}편 해설 나레이션 생성…`);
         try {
-          const voiceId = VOICES[pickVoice(opts.voice, undefined)].id;
           const narrAbs = path.join(pubClipDir, 'narration.mp3'); // buildRenderPublic 전에 써야 복사됨
-          const {align} = await ttsElevenJoined(k.elevenlabs, [commentary], narrAbs, voiceId);
+          const {align} = await ttsJoined(k, [commentary], narrAbs, pickVoice(opts.voice, undefined));
           words = alignToWords(align, FPS);
           narrFrames = words.length ? words[words.length - 1].e + 15 : 0;
           voiceRel = `${jobRel}/narration.mp3`;
@@ -992,13 +991,12 @@ export async function reRenderHighlight(
   let narrText = (!narrationOff && typeof overrides.narration === 'string') ? overrides.narration.trim() : '';
   if (narrText) { try { narrText = await autoSpace(pipelineKeys().gemini, narrText); } catch {} }
   if (narrText) {
-    const ek = pipelineKeys().elevenlabs;
-    if (ek) {
+    const hk = pipelineKeys();
+    if (hk.elevenlabs || hk.typecast) {
       log('[편집] 나레이션을 새로 만드는 중(TTS)…');
       try {
         const narrAbs = path.join(pubClipDir, 'narration.mp3');
-        const voiceId = (VOICES[pickVoice(overrides.voice || proj.input?.voice, undefined)] || VOICES[pickVoice(undefined, undefined)]).id;
-        const {align} = await ttsElevenJoined(ek, [narrText], narrAbs, voiceId);
+        const {align} = await ttsJoined(hk, [narrText], narrAbs, pickVoice(overrides.voice || proj.input?.voice, undefined));
         newWords = alignToWords(align, FPS);
         voiceRel = `${jobRel}/narration.mp3`;
       } catch (err: any) { log('[편집] 나레이션 생성 실패 → 기존 유지: ' + (err?.message || '').slice(0, 60)); }

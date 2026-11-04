@@ -6,8 +6,8 @@ import {mkdir, rm} from 'node:fs/promises';
 import {generateCardStoryboard, type CardPlan, type CardStoryboard} from './cards';
 import {getPreset} from './presets';
 import {generateImageFlux, generateImageSmart} from './image';
-import {ttsElevenJoined, alignToWords} from './tts';
-import {VOICES, pickVoice, DEFAULT_VOICE} from './tts';
+import {ttsJoined, alignToWords} from './tts';
+import {VOICES, pickVoice} from './tts';
 import type {CharAlign} from './tts';
 import {generateBgm} from './music';
 import {renderCardVideo, renderCardStills, buildRenderPublic} from './render';
@@ -23,7 +23,7 @@ import os from 'node:os';
 
 const FPS = 30;
 
-export type CardKeys = {gemini: string[]; openai?: string; elevenlabs?: string; replicate?: string; fal?: string};
+export type CardKeys = {gemini: string[]; openai?: string; elevenlabs?: string; replicate?: string; fal?: string; typecast?: string};
 export type CardBg = 'ai' | 'solid' | 'upload';
 export type CardOutput = 'video' | 'post';
 export type CardOpts = {
@@ -150,12 +150,15 @@ export async function makeCardVideo(keys: CardKeys, opts: CardOpts): Promise<{ou
   let ranges: [number, number][] = [];
   let alignData: CharAlign | null = null; // 카라오케 단어 타이밍 원본
   if (opts.narration && output === 'video') {
-    if (!keys.elevenlabs) throw new Error('나레이션을 쓰려면 ElevenLabs 키가 필요합니다.');
     const voiceKey = pickVoice(opts.voice, preset?.voice, opts.imageStyle);
-    const voiceId = VOICES[voiceKey]?.id || VOICES[DEFAULT_VOICE].id;
+    if (VOICES[voiceKey]?.engine === 'typecast') {
+      if (!keys.typecast) throw new Error('나레이션(타입캐스트)을 쓰려면 타입캐스트 키가 필요합니다.');
+    } else if (!keys.elevenlabs) {
+      throw new Error('나레이션을 쓰려면 ElevenLabs 키가 필요합니다.');
+    }
     log('[음성] 나레이션 생성 중…');
     const voiceRel = `${pubRel}/voice.mp3`;
-    const {sceneRanges, align} = await ttsElevenJoined(keys.elevenlabs, sb.cards.map(cardSpeech), abs(voiceRel), voiceId);
+    const {sceneRanges, align} = await ttsJoined(keys, sb.cards.map(cardSpeech), abs(voiceRel), voiceKey);
     voiceSrc = voiceRel;
     ranges = sceneRanges;
     alignData = align;

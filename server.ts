@@ -20,6 +20,7 @@ import {PRESETS, RECOMMEND_STYLE, getPreset} from './lib/presets';
 import {STYLES, STYLE_IDS} from './lib/styles';
 import {runpodStatus, stopAllWanPods} from './lib/runpod-wan';
 import {VOICES, ttsEleven} from './lib/tts';
+import {ttsTypecast} from './lib/typecast';
 import {geminiGenerate} from './lib/gemini';
 import {openaiJson} from './lib/openai';
 import {loadEnv, saveEnv, pipelineKeys, maskKey} from './lib/keys';
@@ -2491,7 +2492,12 @@ JSON만 출력: {"topics":[{"title":"당장 만들고 싶은 이야기 제목·�
     const voice = u.searchParams.get('voice') || 'jaewon';
     if (!VOICES[voice]) return json(res, 400, {error: '알 수 없는 목소리'});
     const k = pipelineKeys();
-    if (!k.elevenlabs) return json(res, 400, {error: 'ElevenLabs 키를 저장하세요.'});
+    const vInfo = VOICES[voice];
+    if (vInfo.engine === 'typecast') {
+      if (!k.typecast) return json(res, 400, {error: '타입캐스트 키를 저장하세요.'});
+    } else if (!k.elevenlabs) {
+      return json(res, 400, {error: 'ElevenLabs 키를 저장하세요.'});
+    }
     fs.mkdirSync(SAMPLE_DIR, {recursive: true});
     // 목소리 용도(issue/info/sell/heal)에 맞는 샘플 대본 — 그 목소리의 성격이 드러나게.
     const PREVIEW_TEXT: Record<string, string> = {
@@ -2507,7 +2513,11 @@ JSON만 출력: {"topics":[{"title":"당장 만들고 싶은 이야기 제목·�
     const file = path.join(SAMPLE_DIR, `${voice}_${use0}.mp3`);
     if (!fs.existsSync(file)) {
       try {
-        await ttsEleven(k.elevenlabs, previewText, file, VOICES[voice].id);
+        if (vInfo.engine === 'typecast') {
+          await ttsTypecast(k.typecast, previewText, file, vInfo.id, {emotion: vInfo.emotion});
+        } else {
+          await ttsEleven(k.elevenlabs, previewText, file, vInfo.id);
+        }
       } catch (e: any) {
         return json(res, 502, {error: '미리듣기 생성 실패: ' + e.message});
       }
