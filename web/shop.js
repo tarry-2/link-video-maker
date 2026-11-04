@@ -294,7 +294,7 @@
   }
 
   // ── 결과 카드 ──
-  function showResult(projectId, title, m) {
+  function showResult(projectId, title, m, scroll = true) {
     const box = $('sh-result-block'); if (!box) return;
     const key = projectId || '_done';
     if (key === shownResultId) return;
@@ -328,7 +328,7 @@
     box.querySelector('.sh-fb').onclick = (e) => uploadFacebook(e.target, e.target.dataset.id);
     box.querySelector('.sh-th').onclick = (e) => uploadThreads(e.target, e.target.dataset.id);
     const lv = box.querySelector('.sh-logview'); if (lv) lv.onclick = (e) => viewServerLog(e.target.dataset.job);
-    box.scrollIntoView({behavior: 'smooth', block: 'start'});
+    if (scroll) box.scrollIntoView({behavior: 'smooth', block: 'start'});
     clearTimeout(resultTimer);
     resultTimer = setTimeout(() => { box.classList.add('hidden'); box.innerHTML = ''; }, 5 * 60 * 1000);
   }
@@ -484,7 +484,7 @@
     try {
       const d = await (await fetch('/api/jobs/current', {cache: 'no-store'})).json();
       if (d && d.id && d.kind === 'shopping') { $('sh-progress').classList.remove('hidden'); addLog('🔗 진행 중인 쇼핑 작업에 연결했어요(다른 기기에서 시작한 것도 보여요).'); attach(d.id); return; }
-      if (d && d.done && d.done.kind === 'shopping') { lastJobId = d.doneId || d.done.id || lastJobId; showResult(d.done.projectId, d.done.title, d.done); loadHistory(); try { localStorage.removeItem('onvideo-shop-job'); } catch {} return; }
+      if (d && d.done && d.done.kind === 'shopping') { lastJobId = d.doneId || d.done.id || lastJobId; showResult(d.done.projectId, d.done.title, d.done, false); loadHistory(); try { localStorage.removeItem('onvideo-shop-job'); } catch {} return; }
       // 2순위: 내가 기억한 작업 id가 서버에 남아있으면(덮여도) 직접 재연결 — 진행 중이면 이어보고,
       //   이미 실패했으면 그 '사유'라도 보여준다(새로고침했더니 아무것도 없이 초기화되는 느낌 방지).
       let saved = ''; try { saved = localStorage.getItem('onvideo-shop-job') || ''; } catch {}

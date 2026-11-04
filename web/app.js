@@ -899,7 +899,7 @@ async function syncCurrentJob() {
     if (d.done && d.done.id && d.done.id !== shownDoneId && mineKind(d.done.kind)) {
       shownDoneId = d.done.id;
       if (d.done.kind === 'post') { if (window.showPostResult) window.showPostResult(d.done.title, d.done.images, d.done.zip, d.done.projectId); }
-      else if (d.done.file) showResult(d.done.file, d.done.title, d.done.projectId);
+      else if (d.done.file) showResult(d.done.file, d.done.title, d.done.projectId, false);
     }
   } catch {}
 }
@@ -920,7 +920,7 @@ function addLog(text, cls) {
   $('log').appendChild(line);
   $('log').scrollTop = $('log').scrollHeight;
 }
-function showResult(file, title, projectId) {
+function showResult(file, title, projectId, scroll = true) {
   $('result-block').classList.remove('hidden');
   $('result-title').textContent = title || '';
   const src = '/api/video/' + file;
@@ -935,7 +935,9 @@ function showResult(file, title, projectId) {
   cardVidUpId = projectId || null;
   $('cv-actions').classList.toggle('hidden', !cardVidUpId);
   syncFormat();
-  $('result-block').scrollIntoView({ behavior: 'smooth' });
+  // ★로드 시 복원/동기화(syncCurrentJob)로 부를 땐 scroll=false → 탭 진입 때 자동으로 하단 스크롤되는 증상 방지.
+  //   진짜 '방금 제작 완료'일 때만 결과로 스크롤한다.
+  if (scroll) $('result-block').scrollIntoView({ behavior: 'smooth' });
 }
 
 // ── 카드 완료 화면 업로드(영상처럼) — projectId로 유튜브/인스타. 포폴과 같은 엔드포인트 재사용 ──

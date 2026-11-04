@@ -529,7 +529,7 @@
   }
 
   // ── 결과 카드(크게보기·다운로드·유튜브·인스타) ──
-  function showResult(projectId, title) {
+  function showResult(projectId, title, scroll = true) {
     const box = $('cr-result-block'); if (!box) return;
     // ★중복표시 가드 — syncCurrentJob이 4초마다 done 상태로 이 함수를 다시 부른다. 같은 완성작이면 재렌더·재스크롤
     //   하지 않는다(안 그러면 4초마다 화면이 결과카드로 끌려 내려가 스크롤이 안 됨 — 테리: "강제로 하단으로 끌고간다").
@@ -561,7 +561,7 @@
     box.querySelector('.cr-fb').onclick = (e) => uploadFacebook(e.target, e.target.dataset.id);
     box.querySelector('.cr-th').onclick = (e) => uploadThreads(e.target, e.target.dataset.id);
     const lv = box.querySelector('.cr-logview'); if (lv) lv.onclick = (e) => viewServerLog(e.target.dataset.job);
-    box.scrollIntoView({behavior: 'smooth', block: 'start'});
+    if (scroll) box.scrollIntoView({behavior: 'smooth', block: 'start'});
     // ★껍데기 5분 뒤 자동 정리 — 영상은 이미 포폴·작업 내역에 저장됐으니, 이 결과카드는 5분만 유지하고 비운다.
     //   (5분 동안은 재생·다운로드·업로드 전부 멀쩡히 동작. 중복표시 가드 덕에 이 타이머는 리셋되지 않는다.)
     clearTimeout(resultTimer);
@@ -724,7 +724,7 @@
       const local = localStorage.getItem('onvideo-create-job');
       const d = await (await fetch('/api/jobs/current', {cache: 'no-store'})).json();
       if (d && d.id && d.kind === 'create') { $('cr-progress').classList.remove('hidden'); addLog('🔗 진행 중인 창작 작업에 연결했어요(다른 기기에서 시작한 것도 여기서 보여요).'); attach(d.id); }
-      else if (d && d.done && d.done.kind === 'create') { lastJobId = d.doneId || d.done.id || lastJobId; showResult(d.done.projectId, d.done.title); loadHistory(); }
+      else if (d && d.done && d.done.kind === 'create') { lastJobId = d.doneId || d.done.id || lastJobId; showResult(d.done.projectId, d.done.title, false); loadHistory(); }
       else if (local) { try { localStorage.removeItem('onvideo-create-job'); } catch {} }
     } catch {}
   }
