@@ -388,7 +388,7 @@
       const act = rows.find(r => ['planning', 'running'].includes(r.status));
       const lastId = localStorage.getItem('onvideo-open');
       const target = act || (lastId ? rows.find(r => r.id === lastId) : null);
-      if (target) await open(target.id);
+      if (target) await open(target.id, false); // 로드 시 복원 — 자동 스크롤 끔(사용자 클릭 열기만 스크롤)
     } catch (e) { report(e); }
   });
   el('studio-history').onclick = async e => {
@@ -455,11 +455,12 @@
       } catch (e) { report(e); schedule(); }
     }, 1800);
   }
-  async function open(id) {
+  async function open(id, scroll = true) {
     clearTimeout(timer);
     try { localStorage.setItem('onvideo-open', id); } catch {}
     render(await api('/api/studio/' + id)); schedule();
-    el('studio-editor').scrollIntoView({behavior:'smooth', block:'start'});
+    // ★복원(새로고침 시 지난 대본 자동 열기)일 땐 scroll=false → 대본검토로 자동스크롤 방지.
+    if (scroll) el('studio-editor').scrollIntoView({behavior:'smooth', block:'start'});
   }
   // ★화면 내렸다(백그라운드) 돌아와도 안 멈추게 — 모바일은 백그라운드에서 폴링 타이머를 정지시킨다.
   //   제작은 서버에서 계속 돌므로, 복귀하는 즉시 최신 상태를 다시 받아 이어붙이고 폴링을 재개한다.
