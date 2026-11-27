@@ -2513,6 +2513,16 @@ JSON만 출력: {"topics":[{"title":"당장 만들고 싶은 이야기 제목·�
     });
 
   // ── 키 설정 ──
+  if (p === '/api/settings/unlock' && req.method === 'POST') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!passwordSet() || !authed(req)) return json(res, 401, {error: '먼저 로그인하세요.'});
+    const expected = Buffer.from(process.env.ONVIDEO_SETTINGS_PIN || '');
+    if (!expected.length) return json(res, 503, {error: '키 설정 비밀번호가 아직 설정되지 않았어요.'});
+    const body = await readBody(req);
+    const supplied = Buffer.from(typeof body?.pin === 'string' ? body.pin.trim() : '');
+    const ok = supplied.length === expected.length && timingSafeEqual(supplied, expected);
+    return ok ? json(res, 200, {ok: true}) : json(res, 403, {error: '키 설정 비밀번호가 틀렸어요.'});
+  }
   if (p === '/api/settings' && req.method === 'GET') {
     const e = loadEnv();
     return json(res, 200, {

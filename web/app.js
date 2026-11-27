@@ -1136,19 +1136,35 @@ const KEY_META = [
   { k: 'YOUTUBE_API_KEY', label: 'YouTube API 키 (하이라이트 검색 — 강력 권장)', desc: '하이라이트 소재 검색에 써요. 이걸 넣으면 유튜브 계정 연결(로그인)이 만료·해지돼도 검색이 안 죽어요. Google Cloud Console에서 "YouTube Data API v3"를 켜고 "API 키"를 만들면 됩니다(무료).', link: 'https://console.cloud.google.com/apis/credentials' },
 ];
 
-// 키 설정 진입 비번(테리 지시: 345678). 세션당 1회만 묻는다(sessionStorage).
-const KEY_GATE_CODE = '345678';
-function keyGatePass() {
-  if (sessionStorage.getItem('keys-unlocked') === '1') return true;
-  const v = prompt('키 설정 비밀번호를 입력하세요');
-  if (v === null) return false; // 취소
-  if (v.trim() !== KEY_GATE_CODE) { alert('비밀번호가 틀렸어요.'); return false; }
-  sessionStorage.setItem('keys-unlocked', '1');
-  return true;
+// 키 설정 비밀번호는 서버에서 검증하고 현재 탭에서 한 번만 묻는다.
+async function keyGatePass() {
+  const key = 'keys-unlocked-v2';
+  if (sessionStorage.getItem(key) === '1') return true;
+  const pin = prompt('키 설정 비밀번호를 입력하세요');
+  if (pin === null) return false;
+  try {
+    const result = await fetch('/api/settings/unlock', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin}),
+    });
+    if (!result.ok) {
+      const data = await result.json().catch(() => ({}));
+      alert(data.error || '키 설정 비밀번호를 확인하지 못했어요.');
+      return false;
+    }
+    sessionStorage.setItem(key, '1');
+    return true;
+  } catch {
+    alert('키 설정에 연결하지 못했어요. 다시 시도해 주세요.');
+    return false;
+  }
 }
 
 $('settings-btn').onclick = async () => {
-  if (!keyGatePass()) return; // ★비번 통과해야 키 설정 열림
+  const button = $('settings-btn');
+  button.disabled = true;
+  let unlocked;
+  try { unlocked = await keyGatePass(); } finally { button.disabled = false; }
+  if (!unlocked) return;
   // ★입력칸을 먼저 렌더 + 모달 먼저 표시 — reveal fetch가 실패(401 등)해도 입력칸은 무조건 뜨게.
   $('key-fields').innerHTML = KEY_META.map((m) => `
     <div class="key-field">

@@ -1,6 +1,6 @@
 // OnVideo service worker — PWA 설치만 지원. ★HTML/JS/CSS는 절대 캐시하지 않는다(항상 네트워크).
 // 과거 cache-first/자산 캐시가 옛 화면을 고착시켜 "배포해도 안 바뀜·버튼 안 눌림"을 유발 → 근본 차단.
-const CACHE = 'onvideo-v6';
+const CACHE = 'onvideo-v7';
 // 아이콘만 설치 캐시. ★manifest는 캐시하지 않는다 — 캐시하면 크롬이 옛 manifest(id 없는 것)를 물고 있어
 //   뿌리오/온비디오를 '같은 앱'으로 오인해 별도 설치가 안 된다(2026-10-23 PWA 설치 불가 원인).
 const ASSETS = ['/favicon.svg', '/icon-192.png', '/icon-512.png'];
