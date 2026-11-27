@@ -923,14 +923,41 @@ const server = http.createServer(async (req, res) => {
       : platform === 'instagram' ? {caption: b.caption, kind: b.kind || 'reels', accountId: b.accountId}
       : platform === 'facebook' ? {caption: b.caption, accountId: b.accountId}
       : {caption: b.caption, text: b.caption, link: b.link, accountId: b.accountId};
-    json(res, 202, {accepted: true, platform, videoId}); // 즉시 접수 응답(타임아웃 방지)
-    (async () => { // 백그라운드 실제 발송
+    const workId = String(b.workId || '');
+    const callbackBase = process.env.ONDESK_CALLBACK_URL;
+    const callbackSecret = process.env.ONDESK_CALLBACK_SECRET;
+    const report = async (outcome: {ok: boolean; url?: string; error?: string}) => {
+      if (!callbackBase || !callbackSecret || !/^work-[0-9a-f-]{36}$/.test(workId)) return;
+      const callback = new URL('/api/publish-result', callbackBase);
+      if (callback.protocol !== 'https:') return;
+      for (const delay of [0, 1000, 3000]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        try {
+          const response = await fetch(callback, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+            headers: {'Content-Type': 'application/json', 'x-ondesk-secret': callbackSecret},
+            body: JSON.stringify({id: workId, ...outcome}),
+          });
+          if (response.ok || response.status < 500) return;
+        } catch {}
+      }
+      console.error('[ondesk/publish] callback failed', workId);
+    };
+    json(res, 202, {accepted: true, platform, videoId});
+    void (async () => {
+      let outcome: {ok: boolean; url?: string; error?: string};
       try {
         const r = await fetch(`http://127.0.0.1:${PORT}${sub}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-ondesk-secret': secret}, body: JSON.stringify(fwd)});
         const d: any = await r.json().catch(() => ({}));
-        console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} → ${r.status} ${d.permalink || d.url || d.error || ''}`);
-      } catch (e: any) { console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} 실패: ${e?.message || e}`); }
-    })();
+        const url = d.permalink || d.url || d.postUrl || d.shareUrl || d.watchUrl;
+        const ok = r.ok && !d.error && (d.ok === true || d.success === true || Boolean(url));
+        outcome = ok ? {ok, url} : {ok, error: r.status === 401 || r.status === 403
+          ? '플랫폼 연결을 확인해줘.' : '게시 결과를 확인할 수 없어요. 플랫폼에서 상태를 확인해줘.'};
+      } catch {
+        outcome = {ok: false, error: '발송 중 연결이 끊겼어요. 플랫폼에서 상태를 확인해줘.'};
+      }
+      await report(outcome);
+    })().catch(() => console.error('[ondesk/publish] invalid callback configuration'));
     return;
   }
 
