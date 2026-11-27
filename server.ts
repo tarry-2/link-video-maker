@@ -926,7 +926,7 @@ const server = http.createServer(async (req, res) => {
     json(res, 202, {accepted: true, platform, videoId}); // 즉시 접수 응답(타임아웃 방지)
     (async () => { // 백그라운드 실제 발송
       try {
-        const r = await fetch(`http://127.0.0.1:${PORT}${sub}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(fwd)});
+        const r = await fetch(`http://127.0.0.1:${PORT}${sub}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-ondesk-secret': secret}, body: JSON.stringify(fwd)});
         const d: any = await r.json().catch(() => ({}));
         console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} → ${r.status} ${d.permalink || d.url || d.error || ''}`);
       } catch (e: any) { console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} 실패: ${e?.message || e}`); }
@@ -1408,8 +1408,9 @@ JSON만: {"comment":"..."}`;
     catch (e: any) { return done(e.message, false); }
   }
 
-  // ── 이 아래 모든 /api 는 로그인 필요(비번 설정 시) ──
-  if (p.startsWith('/api/') && !authed(req))
+  // ── 이 아래 모든 /api 는 로그인 필요(비번 설정 시). 단 제로(온데스크) 공유시크릿이면 통과(백그라운드 발송용). ──
+  const ondeskOk = !!process.env.ONDESK_SECRET && req.headers['x-ondesk-secret'] === process.env.ONDESK_SECRET;
+  if (p.startsWith('/api/') && !authed(req) && !ondeskOk)
     return json(res, 401, {error: '로그인이 필요합니다.'});
   // ★세션 자동 갱신(rolling) — 로그인된 상태로 API를 쓸 때마다 쿠키 만료를 30일 뒤로 밀어준다.
   //   긴 제작 중 주기 폴링(jobs/current)이 계속 요청하므로, 자리 비워도 세션이 안 끊긴다.
