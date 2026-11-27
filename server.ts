@@ -1103,6 +1103,45 @@ JSON만: {"comment":"..."}`;
     return json(res, 200, {comment});
   }
 
+  if (p === '/ondesk/admin-open' && req.method === 'POST') {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = process.env.ONDESK_CALLBACK_SECRET;
+    const base = process.env.ONDESK_CALLBACK_URL;
+    if (!secret || !base || !passwordSet()) return json(res, 503, {error: '온데스크 관리자 연결이 설정되지 않았어요.'});
+    let reply: Response;
+    try {
+      const redeem = new URL('/api/admin-open?redeem=1', base);
+      const origins = [redeem.origin, 'https://zero.xn--zk5biyyw.com', 'https://oni.xn--zk5biyyw.com'];
+      if (redeem.protocol !== 'https:' || !origins.includes(req.headers.origin || '')) {
+        return json(res, 403, {error: '온데스크에서 다시 열어줘.'});
+      }
+      const input = new URLSearchParams(await new Promise<string>((resolve, reject) => {
+        let body = '';
+        req.on('data', chunk => {
+          if (body.length > 512) return;
+          body += chunk.subarray(0, 513).toString();
+          if (body.length > 512) reject(new Error('invalid ticket'));
+        });
+        req.on('error', reject);
+        req.on('end', () => resolve(body));
+      }));
+      const ticket = input.get('ticket') || '';
+      if (!/^[a-f0-9]{64}$/.test(ticket)) return json(res, 400, {error: '온데스크에서 열기를 다시 눌러줘.'});
+      reply = await fetch(redeem, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+        headers: {'Content-Type': 'application/json', 'x-ondesk-secret': secret},
+        body: JSON.stringify({ticket}),
+      });
+    } catch {
+      return json(res, 503, {error: '온데스크 연결에 실패했어요. 다시 열어줘.'});
+    }
+    if (reply.status !== 204) return json(res, 403, {error: '온데스크에서 열기를 다시 눌러줘.'});
+    res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken())}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE}`);
+    res.writeHead(303, {Location: '/app'});
+    res.end();
+    return;
+  }
+
   // ── 로그인 상태 확인 ──
   if (p === '/api/auth') return json(res, 200, {required: passwordSet(), ok: authed(req)});
   // ── 로그인 ──
