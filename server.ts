@@ -905,6 +905,35 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url || '/', `http://localhost:${PORT}`);
   const p = u.pathname;
 
+  // ── 제로(온데스크) 전용 비동기 발송 — 즉시 "접수" 응답 후 백그라운드 처리.
+  //   발송이 수십 초~분 걸려도 호출측(온데스크 서버리스)이 타임아웃 안 나게. Railway는 프로세스가 안 죽어 백그라운드가 완료된다.
+  //   실제 발송은 기존 upload 엔드포인트를 그대로 재사용(localhost 내부 호출) — 로직 복제 없음, 기존 UI 발송은 그대로.
+  if (p === '/api/ondesk/publish' && req.method === 'POST') {
+    const secret = process.env.ONDESK_SECRET;
+    if (!secret || req.headers['x-ondesk-secret'] !== secret) return json(res, 401, {error: 'unauthorized'});
+    const b = await readBody(req);
+    const platform = String(b.platform || '');
+    const videoId = String(b.videoId || b.video_id || '');
+    if (!videoId || !['instagram', 'facebook', 'threads', 'youtube'].includes(platform)) return json(res, 400, {error: 'platform(instagram|facebook|threads|youtube)·videoId가 필요해요.'});
+    const sub = platform === 'instagram' ? `/api/instagram/upload/${encodeURIComponent(videoId)}`
+      : platform === 'facebook' ? `/api/facebook/upload/${encodeURIComponent(videoId)}`
+      : platform === 'threads' ? `/api/threads/upload/${encodeURIComponent(videoId)}`
+      : `/api/youtube/upload/${encodeURIComponent(videoId)}`;
+    const fwd = platform === 'youtube' ? {title: b.title, description: b.description, tags: b.tags, privacy: b.privacy}
+      : platform === 'instagram' ? {caption: b.caption, kind: b.kind || 'reels', accountId: b.accountId}
+      : platform === 'facebook' ? {caption: b.caption, accountId: b.accountId}
+      : {caption: b.caption, text: b.caption, link: b.link, accountId: b.accountId};
+    json(res, 202, {accepted: true, platform, videoId}); // 즉시 접수 응답(타임아웃 방지)
+    (async () => { // 백그라운드 실제 발송
+      try {
+        const r = await fetch(`http://127.0.0.1:${PORT}${sub}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(fwd)});
+        const d: any = await r.json().catch(() => ({}));
+        console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} → ${r.status} ${d.permalink || d.url || d.error || ''}`);
+      } catch (e: any) { console.log(`[ondesk/publish] ${platform} ${videoId.slice(0, 8)} 실패: ${e?.message || e}`); }
+    })();
+    return;
+  }
+
   // ── 버전(재배포 확인용) ──
   if (p === '/api/version') {
     let v = '?';
